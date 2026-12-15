@@ -22,6 +22,28 @@
 extern "C" {
 #endif
 
+// Version of this header. dxrh_version() is the version of the loaded DLL.
+#define DXRH_VERSION "0.1.0"
+DXRH_API const char *dxrh_version(void);
+
+// Who the host app is. Call once before the first start; strings are UTF-8 and
+// copied. `name` ("3D Slicer") and `id` ("displayxr-slicer") are required.
+// The rest may be NULL and then derive from them:
+//   log_name      "<id>.log", in %LOCALAPPDATA%\DisplayXR (a file name, not a path)
+//   window_class  "DisplayXR_Host_3D" (window mode)
+//   window_title  "<name> 3D - DisplayXR" (window mode)
+// Returns 0 on success, -1 on a bad argument or while 3D is running.
+typedef struct dxrh_app
+{
+	uint32_t struct_size; // sizeof(dxrh_app)
+	const char *name;
+	const char *id;
+	const char *log_name;
+	const char *window_class;
+	const char *window_title;
+} dxrh_app;
+DXRH_API int dxrh_set_app(const dxrh_app *app);
+
 typedef struct dxrh_pose
 {
 	float px, py, pz;     // position

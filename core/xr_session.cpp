@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "xr_session.h"
+#include "app.h"
 #include "coupling.h"
 #include "log.h"
 
@@ -108,8 +109,8 @@ bool Session3D::init(const std::wstring &loaderPath)
 	}
 
 	XrInstanceCreateInfo ici{XR_TYPE_INSTANCE_CREATE_INFO};
-	std::strncpy(ici.applicationInfo.applicationName, DXRH_APP_NAME, XR_MAX_APPLICATION_NAME_SIZE - 1);
-	std::strncpy(ici.applicationInfo.engineName, DXRH_ENGINE_NAME, XR_MAX_ENGINE_NAME_SIZE - 1);
+	std::strncpy(ici.applicationInfo.applicationName, app().name.c_str(), XR_MAX_APPLICATION_NAME_SIZE - 1);
+	std::strncpy(ici.applicationInfo.engineName, app().id.c_str(), XR_MAX_ENGINE_NAME_SIZE - 1);
 	ici.applicationInfo.applicationVersion = 17;
 	ici.applicationInfo.apiVersion = XR_API_VERSION_1_0;
 	ici.enabledExtensionCount = (uint32_t)(sizeof(required) / sizeof(required[0]));

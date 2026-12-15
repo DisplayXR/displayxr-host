@@ -8,6 +8,7 @@
 // the eyes it was rendered from.
 
 #include "../../include/displayxr_host.h"
+#include "app.h"
 #include "coupling.h"
 #include "log.h"
 #include "rig.h"
@@ -30,6 +31,12 @@
 #include <vector>
 
 namespace dxr_host {
+
+AppIdentity &app()
+{
+	static AppIdentity &identity = *new AppIdentity; // never destroyed, like g_thread
+	return identity;
+}
 
 namespace {
 
@@ -208,7 +215,7 @@ HWND createWindow(const Session3D &s)
 	wc.lpfnWndProc = wndProc;
 	wc.hInstance = GetModuleHandleW(nullptr);
 	wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); // IDC_ARROW
-	wc.lpszClassName = coupling::kWindowClass;
+	wc.lpszClassName = app().windowClass.c_str();
 	RegisterClassExW(&wc); // fails harmlessly when already registered
 
 	// Open on the panel (the weave is only right there), centred, 60 % of it.
@@ -216,7 +223,7 @@ HWND createWindow(const Session3D &s)
 	const int ph = s.displayPixelHeight() > 0 ? s.displayPixelHeight() : 1080;
 	const int w = pw * 6 / 10, h = ph * 6 / 10;
 	const int x = s.desktopLeft() + (pw - w) / 2, y = s.desktopTop() + (ph - h) / 2;
-	HWND hwnd = CreateWindowExW(0, coupling::kWindowClass, coupling::kWindowTitle, WS_OVERLAPPEDWINDOW, x, y, w, h,
+	HWND hwnd = CreateWindowExW(0, app().windowClass.c_str(), app().windowTitle.c_str(), WS_OVERLAPPEDWINDOW, x, y, w, h,
 	                            nullptr, nullptr, wc.hInstance, nullptr);
 	if (hwnd != nullptr) {
 		ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -589,7 +596,47 @@ int startThread(bool textureMode, HWND ref, RECT target)
 	return 0;
 }
 
+// UTF-8 -> UTF-16; empty when `s` isn't valid UTF-8.
+std::wstring wide(const std::string &s)
+{
+	const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.c_str(), -1, nullptr, 0);
+	if (n <= 1) {
+		return L"";
+	}
+	std::wstring w((size_t)n, L'\0');
+	MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.c_str(), -1, &w[0], n);
+	w.resize((size_t)n - 1);
+	return w;
+}
+
+std::string orDefault(const char *s, const std::string &fallback) { return s != nullptr && *s != '\0' ? s : fallback; }
+
 } // namespace
+
+DXRH_API const char *dxrh_version(void) { return DXRH_VERSION; }
+
+DXRH_API int dxrh_set_app(const dxrh_app *a)
+{
+	if (g_running || a == nullptr || a->struct_size < sizeof(dxrh_app) || a->name == nullptr || *a->name == '\0' ||
+	    a->id == nullptr || *a->id == '\0') {
+		return -1;
+	}
+	AppIdentity n;
+	n.name = a->name;
+	n.id = a->id;
+	n.logName = orDefault(a->log_name, n.id + ".log");
+	n.windowClass = wide(orDefault(a->window_class, "DisplayXR_Host_3D"));
+	n.windowTitle = wide(orDefault(a->window_title, n.name + " 3D - DisplayXR"));
+	// The log name is a file name: nothing that could leave the log folder.
+	if (n.logName.find_first_of("\\/:*?\"<>|") != std::string::npos || n.windowClass.empty() || n.windowTitle.empty()) {
+		return -1;
+	}
+	if (g_thread.joinable()) {
+		g_thread.join(); // an ended session may still be writing its last log line
+	}
+	app() = n;
+	return 0;
+}
 
 DXRH_API int dxrh_start(void) { return startThread(false, nullptr, {}); }
 

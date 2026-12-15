@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "log.h"
-#include "coupling.h"
+#include "app.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -23,8 +23,13 @@ FILE *g_file = nullptr;
 void logOpen()
 {
 	std::lock_guard<std::mutex> lock(g_mutex);
+	static std::string openName;
 	if (g_file != nullptr) {
-		return;
+		if (openName == app().logName) {
+			return;
+		}
+		std::fclose(g_file); // the app was named after an earlier start
+		g_file = nullptr;
 	}
 	char base[MAX_PATH] = {};
 	if (GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH) == 0) {
@@ -32,7 +37,8 @@ void logOpen()
 	}
 	std::string dir = std::string(base) + "\\DisplayXR";
 	CreateDirectoryA(dir.c_str(), nullptr);
-	g_file = std::fopen((dir + "\\" DXRH_LOG_NAME).c_str(), "w");
+	g_file = std::fopen((dir + "\\" + app().logName).c_str(), "w");
+	openName = app().logName;
 }
 
 void logLine(const char *fmt, ...)
