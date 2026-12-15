@@ -1,19 +1,17 @@
 // Copyright 2026, The DisplayXR Project
 // SPDX-License-Identifier: Apache-2.0
 //
-// Texture mode for 3D Slicer (the in-viewport target, Discussion #2352):
-// draw the woven texture the runtime produced into Slicer's own 3D view,
-// pixel-exact, in VTK's GL context. Called from Python (ctypes) in the last
-// vtkRenderer's EndEvent, before VTK copies its render framebuffer out
-// (drawing later lands in Qt's buffer and never reaches the screen).
+// Draws the woven texture the runtime produced into the host app's own
+// viewport, pixel-exact, in the app's OpenGL context (API: displayxr_host_gl.h).
 //
 // The texture is the host core's D3D11 shared texture; GL reads it through
-// WGL_NV_DX_interop2. VTK runs a core-profile context, so the copy is a
-// glBlitFramebuffer from a read FBO (no fixed-function quad), flipped
-// because the woven frame is top row first. Slicer's menus, markups and
-// mouse stay its own: no window covers the app.
+// WGL_NV_DX_interop2. Hosts may run a core-profile context (VTK does), so the
+// copy is a glBlitFramebuffer from a read FBO (no fixed-function quad), flipped
+// because the woven frame is top row first. No window covers the app: its
+// menus, widgets and mouse stay its own.
 
-#include "include/displayxr_host.h"
+#include "displayxr_host_gl.h"
+#include "displayxr_host.h"
 
 #include <windows.h>
 #include <d3d11.h>
@@ -98,11 +96,11 @@ bool load()
 	s.checkF = (PfnCheckFramebufferStatus)wglGetProcAddress("glCheckFramebufferStatus");
 	s.fbParam = (PfnGetFramebufferParameteriv)wglGetProcAddress("glGetFramebufferParameteriv");
 	if (!(s.open && s.reg && s.lock && s.unlock)) {
-		note("WGL_NV_DX_interop2 not available in VTK's GL context");
+		note("WGL_NV_DX_interop2 not available in the current GL context");
 		return false;
 	}
 	if (!(s.genF && s.bindF && s.texF && s.blit)) {
-		note("framebuffer blit not available in VTK's GL context");
+		note("framebuffer blit not available in the current GL context");
 		return false;
 	}
 	return true;
@@ -168,15 +166,15 @@ extern "C" {
 
 // Draws the woven frame over the current viewport of the bound draw
 // framebuffer. Returns 1 when drawn, 0 when 3D isn't in texture mode,
-// negative when skipped (see dxs_info).
-__declspec(dllexport) int dxs_present(void)
+// negative when skipped (see dxrh_gl_info).
+DXRH_GL_API int dxrh_gl_present(void)
 {
 	void *handle = nullptr;
 	int sw = 0, sh = 0;
 	uint64_t flags = 0;
 	if (!dxrh_texture_info(&handle, &sw, &sh, &flags)) {
 		if (s.glObj != nullptr) {
-			closeShared(); // 3D stopped: release on VTK's context
+			closeShared(); // 3D stopped: release on the app's context
 		}
 		s.failedHandle = nullptr; // the next session tries again
 		return 0;
@@ -186,7 +184,7 @@ __declspec(dllexport) int dxs_present(void)
 	}
 	if (handle != s.handle) {
 		if (handle == s.failedHandle) {
-			return -1; // already failed for this texture (see dxs_info); not retried every render
+			return -1; // already failed for this texture (see dxrh_gl_info); not retried every render
 		}
 		closeShared();
 		if (!openShared(handle)) {
@@ -255,18 +253,18 @@ __declspec(dllexport) int dxs_present(void)
 	return status == kFramebufferComplete ? 1 : -5;
 }
 
-// Releases the GL objects; call with VTK's context current (after Stop 3D).
-__declspec(dllexport) void dxs_release(void)
+// Releases the GL objects; call with the app's context current (after Stop 3D).
+DXRH_GL_API void dxrh_gl_release(void)
 {
 	closeShared();
 	s.failedHandle = nullptr;
 }
 
 // Frames drawn so far.
-__declspec(dllexport) int dxs_drawn(void) { return s.drawn; }
+DXRH_GL_API int dxrh_gl_drawn(void) { return s.drawn; }
 
 // Last diagnostic line (why a frame wasn't drawn, or the first frames' state).
-__declspec(dllexport) int dxs_info(char *buf, int size)
+DXRH_GL_API int dxrh_gl_info(char *buf, int size)
 {
 	if (buf != nullptr && size > 0) {
 		std::snprintf(buf, (size_t)size, "%s", s.info);

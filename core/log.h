@@ -1,7 +1,7 @@
 // Copyright 2026, The DisplayXR Project
 // SPDX-License-Identifier: Apache-2.0
 //
-// Plain file log: %LOCALAPPDATA%\DisplayXR\<DXRH_LOG_NAME> (displayxr-motionbuilder.log). Recurring
+// Plain file log: %LOCALAPPDATA%\DisplayXR\<log name> (see dxrh_set_app). Recurring
 // diagnostics must be throttled by the caller; never log per frame.
 #pragma once
 

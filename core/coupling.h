@@ -6,24 +6,6 @@
 // under us with an app or runtime update, so keep them here and nowhere else.
 #pragma once
 
-// Host app identity, set per adapter by build.bat (/D...). The core itself is
-// app-neutral: the seed of a shared host library (Discussion #2423).
-#ifndef DXRH_APP_NAME
-#define DXRH_APP_NAME "Autodesk MotionBuilder"
-#endif
-#ifndef DXRH_ENGINE_NAME
-#define DXRH_ENGINE_NAME "displayxr-motionbuilder"
-#endif
-#ifndef DXRH_WINDOW_CLASS
-#define DXRH_WINDOW_CLASS L"DisplayXR_MotionBuilder_3D"
-#endif
-#ifndef DXRH_WINDOW_TITLE
-#define DXRH_WINDOW_TITLE L"MotionBuilder 3D - DisplayXR"
-#endif
-#ifndef DXRH_LOG_NAME
-#define DXRH_LOG_NAME "displayxr-motionbuilder.log"
-#endif
-
 namespace dxr_host::coupling {
 
 // DisplayXR: picks the runtime manifest for this process only (Khronos
@@ -52,9 +34,5 @@ inline constexpr double kComfortBehind = 0.0042;
 
 // Natural eye separation the runtime's ipdFactor scales (m).
 inline constexpr double kNaturalIpdM = 0.063;
-
-// Our 3D window's class and title (scripts and tests find it by these).
-inline constexpr const wchar_t *kWindowClass = DXRH_WINDOW_CLASS;
-inline constexpr const wchar_t *kWindowTitle = DXRH_WINDOW_TITLE;
 
 } // namespace dxr_host::coupling
