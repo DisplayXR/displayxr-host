@@ -555,6 +555,21 @@ dxrh_pose toPose(const XrPosef &p)
 	        p.orientation.w};
 }
 
+// UTF-8 -> UTF-16; empty when `s` isn't valid UTF-8.
+std::wstring wide(const std::string &s)
+{
+	const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.c_str(), -1, nullptr, 0);
+	if (n <= 1) {
+		return L"";
+	}
+	std::wstring w((size_t)n, L'\0');
+	MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.c_str(), -1, &w[0], n);
+	w.resize((size_t)n - 1);
+	return w;
+}
+
+std::string orDefault(const char *s, const std::string &fallback) { return s != nullptr && *s != '\0' ? s : fallback; }
+
 } // namespace
 } // namespace dxr_host
 
@@ -595,21 +610,6 @@ int startThread(bool textureMode, HWND ref, RECT target)
 	}
 	return 0;
 }
-
-// UTF-8 -> UTF-16; empty when `s` isn't valid UTF-8.
-std::wstring wide(const std::string &s)
-{
-	const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.c_str(), -1, nullptr, 0);
-	if (n <= 1) {
-		return L"";
-	}
-	std::wstring w((size_t)n, L'\0');
-	MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.c_str(), -1, &w[0], n);
-	w.resize((size_t)n - 1);
-	return w;
-}
-
-std::string orDefault(const char *s, const std::string &fallback) { return s != nullptr && *s != '\0' ? s : fallback; }
 
 } // namespace
 
