@@ -66,6 +66,7 @@ struct State
 	void *failedHandle = nullptr; // shared handle that could not be opened: not retried
 	int drawn = 0, mismatched = 0;
 	char info[512] = "";
+	bool infoIsSkip = false; // info says why a frame was not drawn: the next drawn frame replaces it
 } s;
 
 void note(const char *fmt, ...)
@@ -74,6 +75,7 @@ void note(const char *fmt, ...)
 	va_start(ap, fmt);
 	std::vsnprintf(s.info, sizeof(s.info), fmt, ap);
 	va_end(ap);
+	s.infoIsSkip = true;
 }
 
 bool load()
@@ -246,11 +248,18 @@ DXRH_GL_API int dxrh_gl_present(void)
 		glEnable(kFramebufferSrgb);
 	}
 	s.unlock(s.glDev, 1, &s.glObj);
-	if (s.drawn <= 3) {
+	if (status != kFramebufferComplete) {
+		return -5;
+	}
+	s.mismatched = 0; // the next mismatch (e.g. a resize) is reported at once
+	// The first frames' state, and the first frame drawn after a skip, so a
+	// stale "not drawing" line does not outlive the cause (#2).
+	if (s.drawn <= 3 || s.infoIsSkip) {
 		note("drawn %d: viewport %d,%d %dx%d, draw fbo %d, texture %dx%d, state flags 0x%llx", s.drawn, vp[0], vp[1],
 		     vp[2], vp[3], drawFbo, sw, sh, (unsigned long long)flags);
+		s.infoIsSkip = false;
 	}
-	return status == kFramebufferComplete ? 1 : -5;
+	return 1;
 }
 
 // Releases the GL objects; call with the app's context current (after Stop 3D).
@@ -263,7 +272,8 @@ DXRH_GL_API void dxrh_gl_release(void)
 // Frames drawn so far.
 DXRH_GL_API int dxrh_gl_drawn(void) { return s.drawn; }
 
-// Last diagnostic line (why a frame wasn't drawn, or the first frames' state).
+// Last diagnostic line: why a frame was not drawn, or the state of the first
+// frames and of the first frame drawn after a skip.
 DXRH_GL_API int dxrh_gl_info(char *buf, int size)
 {
 	if (buf != nullptr && size > 0) {
