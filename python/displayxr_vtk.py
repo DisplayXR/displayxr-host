@@ -1,8 +1,9 @@
 # Copyright 2026, The DisplayXR Project
 # SPDX-License-Identifier: Apache-2.0
-"""Where the glass goes for a VTK view with the display rig (DXRH_RIG_DISPLAY).
+"""Helpers for VTK apps: where the glass goes with the display rig
+(DXRH_RIG_DISPLAY), and drawing the eyes without wasted work.
 
-The glass sits a third of the way into the subject's range of distances from the
+Subject. The glass sits a third of the way into the subject's range of distances from the
 camera, taken between the 5th and 95th percentile so a thin outlier doesn't
 stretch it. Distances, not depths along the view: turning the camera in place
 doesn't move the glass. The subject is a fixed sample of what is drawn: mesh
@@ -12,8 +13,20 @@ vertices, and voxels the volume rendering's opacity shows.
     fit = subject.fit(renderer, camera)     # each frame; the sample is cached
     if fit: glass, near, far = fit          # distances along the view, scene units
 
+eye_viewport. The runtime wants each eye smaller than the view it is shown in (a
+quarter of the pixels on a Leia panel), so draw it into a corner of the window:
+
+    with displayxr_vtk.eye_viewport(render_window, width, height):
+        render_window.Render()          # then read back width x height at (0, 0)
+
+HiddenVolumes. The app still renders its own 2D image under the woven one, where
+nobody sees it. This leaves the volumes out of it, the costly part. Meshes stay:
+picking reads their depth.
+
 Needs VTK and NumPy, which VTK apps ship.
 """
+
+import contextlib
 
 import numpy as np
 
@@ -131,7 +144,8 @@ class Subject:
         key = []
         for p in props:
             data = p.GetMapper().GetInputDataObject(0, 0)
-            key.append((p.GetAddressAsString(""), p.GetMTime(), p.GetMapper().GetMTime(),
+            # Not the prop's own MTime: HiddenVolumes changes it every frame.
+            key.append((p.GetAddressAsString(""), _matrix(p).tobytes(), p.GetMapper().GetMTime(),
                         data.GetMTime() if data is not None else 0,
                         p.GetProperty().GetScalarOpacity().GetMTime() if p.IsA("vtkVolume") else 0))
         return key
@@ -172,3 +186,48 @@ class Subject:
             return None
         near, far = np.percentile(rel @ np.array(camera.GetDirectionOfProjection()), (5, 95))
         return glass, max(float(near), glass * 0.01), max(float(far), glass * 0.02)
+
+
+@contextlib.contextmanager
+def eye_viewport(window, width, height):
+    """All of the window's renderers squeezed into its lower left width x height pixels."""
+    full_w, full_h = window.GetActualSize()
+    sx, sy = width / full_w, height / full_h
+    renderers = window.GetRenderers()
+    saved = [(r, r.GetViewport()) for r in (renderers.GetItemAsObject(i) for i in range(renderers.GetNumberOfItems()))]
+    try:
+        for r, v in saved:
+            r.SetViewport(v[0] * sx, v[1] * sy, v[2] * sx, v[3] * sy)
+        yield
+    finally:
+        for r, v in saved:
+            r.SetViewport(*v)
+
+
+class HiddenVolumes:
+    """Leaves the volumes of `renderer` out of a render whenever `covered()` is true."""
+
+    def __init__(self, renderer, covered):
+        self.renderer, self.covered = renderer, covered
+        self._hidden = []
+        self._tags = [renderer.AddObserver("StartEvent", self._start), renderer.AddObserver("EndEvent", self._end)]
+
+    def _start(self, *_):
+        self._end()
+        if self.covered():
+            volumes = self.renderer.GetVolumes()
+            self._hidden = [v for v in (volumes.GetItemAsObject(i) for i in range(volumes.GetNumberOfItems()))
+                            if v.GetVisibility()]
+            for v in self._hidden:
+                v.VisibilityOff()
+
+    def _end(self, *_):
+        for v in self._hidden:
+            v.VisibilityOn()
+        self._hidden = []
+
+    def release(self):
+        self._end()
+        for tag in self._tags:
+            self.renderer.RemoveObserver(tag)
+        self._tags = []
