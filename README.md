@@ -16,7 +16,8 @@ Windows x64. Needs the [DisplayXR runtime](https://github.com/DisplayXR/displayx
 | `displayxr_host.dll` | The session and the C API, [`displayxr_host.h`](include/displayxr_host.h) |
 | `displayxr_host_gl.dll` | Draws the woven image in an OpenGL app, [`displayxr_host_gl.h`](include/displayxr_host_gl.h) |
 | `displayxr_host.py` | Python binding (standard library only) |
-| `displayxr_vtk.py` | For VTK apps: where the glass goes in what is on screen (needs VTK and NumPy) |
+| `displayxr_vtk.py` | For VTK apps: where the glass goes in what is on screen, eyes drawn at the size the runtime wants, volumes skipped under the woven image (needs VTK and NumPy) |
+| `displayxr_placement.py` | Measures on the screen where the view really is, and corrects the origin given to the weave. A UI toolkit can report it a pixel or two off when the display scaling is not a whole number (needs NumPy) |
 | `openxr_loader.dll` | The Khronos OpenXR loader; keep it next to `displayxr_host.dll` |
 
 ## How an adapter uses it
