@@ -48,7 +48,9 @@ struct Shared
 	dxrh_camera cam{{0, 0, 0, 0, 0, 0, 1}, 0.0f, 1.0f, 0.0f, 0.0f};
 	float strength = 1.0f;
 	bool allowAbove = false;
+	int rig = DXRH_RIG_BUDGET;
 	dxrh_depth_info depth{};
+	float limitFrontPct = 0.0f, limitBehindPct = 0.0f; // of the rig in use
 	EyeView eyes[kEyeRing][2]{};
 	uint32_t serial = 0; // of the newest eyes; 0 = none yet
 	int renderW = 0, renderH = 0;
@@ -430,8 +432,17 @@ void threadMain(std::promise<std::string> *started)
 			cam.verticalFov = c.vertical_fov;
 			const double W = s.displayWidthM() > 0 ? s.displayWidthM() : coupling::kFallbackDisplayWidthM;
 			const rig::Budget b{W, coupling::kComfortFront, coupling::kComfortBehind};
-			const rig::Result r = rig::solve(b, c.glass_distance, c.near_z, c.far_z, coupling::kNaturalIpdM,
-			                                 g.strength, g.allowAbove);
+			cam.displayRig = g.rig == DXRH_RIG_DISPLAY;
+			const rig::Budget limit =
+			    cam.displayRig ? rig::zone(W, coupling::kNaturalIpdM, s.viewerDistanceM(), coupling::kZoneFrontD,
+			                               coupling::kZoneBehindD)
+			                   : b;
+			g.limitFrontPct = (float)(100.0 * limit.front);
+			g.limitBehindPct = (float)(100.0 * limit.behind);
+			const rig::Result r =
+			    cam.displayRig ? rig::natural(W, c.glass_distance, c.near_z, c.far_z, coupling::kNaturalIpdM, g.strength)
+			                   : rig::solve(b, c.glass_distance, c.near_z, c.far_z, coupling::kNaturalIpdM, g.strength,
+			                                g.allowAbove);
 			cam.ipdFactor = (float)r.ipdFactor;
 			g.depth = {g.strength, c.glass_distance, (float)r.frontPct, (float)r.behindPct, (float)r.ipdFactor};
 		}
@@ -749,6 +760,27 @@ DXRH_API void dxrh_set_depth(float strength, int allow_above_comfort)
 	std::lock_guard<std::mutex> lock(g.mutex);
 	g.allowAbove = allow_above_comfort != 0;
 	g.strength = std::clamp(strength, 0.0f, g.allowAbove ? 2.0f : 1.0f);
+}
+
+DXRH_API int dxrh_set_rig(int rig)
+{
+	if (rig != DXRH_RIG_BUDGET && rig != DXRH_RIG_DISPLAY) {
+		return -1;
+	}
+	std::lock_guard<std::mutex> lock(g.mutex);
+	g.rig = rig;
+	return 0;
+}
+
+DXRH_API int dxrh_depth_limits(float *front_pct, float *behind_pct)
+{
+	std::lock_guard<std::mutex> lock(g.mutex);
+	if (g.limitBehindPct <= 0.0f || front_pct == nullptr || behind_pct == nullptr) {
+		return 0;
+	}
+	*front_pct = g.limitFrontPct;
+	*behind_pct = g.limitBehindPct;
+	return 1;
 }
 
 DXRH_API void dxrh_get_depth(dxrh_depth_info *out)

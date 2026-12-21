@@ -36,6 +36,15 @@ struct Result
 // to [0, 1] unless allowAboveComfort.
 Result solve(const Budget &b, double g, double zn, double zf, double natural, double strength, bool allowAboveComfort);
 
+// The same report with the eye separation fixed at natural * strength (display
+// rig): nothing is fitted to a budget. strength is clamped to [0, 1], the
+// range a display rig's factors take.
+Result natural(double W, double g, double zn, double zf, double natural, double strength);
+
+// A comfort zone given in diopters from the glass, as parallax: a point dD
+// from the glass, seen from viewerM by eyes e apart, has e * viewerM * dD.
+Budget zone(double W, double e, double viewerM, double frontD, double behindD);
+
 // Vertical FOV of a window that is a 1:1 portal on the panel, seen from the
 // nominal viewer: 2 atan(h / 2 / d).
 double portalVerticalFov(double windowHeightM, double viewerDistanceM);

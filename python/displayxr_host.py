@@ -19,6 +19,10 @@ HOST_DLL = "displayxr_host.dll"
 GL_DLL = "displayxr_host_gl.dll"
 
 
+RIG_BUDGET = 0   # dxrh_rig
+RIG_DISPLAY = 1
+
+
 class Pose(ctypes.Structure):
     _fields_ = [(n, c_float) for n in ("px", "py", "pz", "qx", "qy", "qz", "qw")]
 
@@ -66,6 +70,8 @@ HOST_API = {
     "dxrh_set_camera": (None, [POINTER(Camera)]),
     "dxrh_set_content_depth": (None, [c_float, c_float]),
     "dxrh_set_depth": (None, [c_float, c_int]),
+    "dxrh_set_rig": (c_int, [c_int]),
+    "dxrh_depth_limits": (c_int, [POINTER(c_float)] * 2),
     "dxrh_get_depth": (None, [POINTER(DepthInfo)]),
     "dxrh_get_eyes": (c_int, [POINTER(Eye * 2), POINTER(c_uint32)]),
     "dxrh_render_size": (c_int, [POINTER(c_int)] * 2),

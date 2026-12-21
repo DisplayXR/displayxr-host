@@ -26,16 +26,36 @@ double comfortSeparation(const Budget &b, double g, double zn, double zf, double
 	return e;
 }
 
+namespace {
+void report(Result &r, double W, double g, double zn, double zf)
+{
+	r.frontPct = (zf > 0.0 && zn > 0.0 && zn < g) ? -100.0 * parallax(r.separationM, W, g, zn) : 0.0;
+	r.behindPct = (zf > g) ? 100.0 * parallax(r.separationM, W, g, zf) : 0.0;
+}
+} // namespace
+
 Result solve(const Budget &b, double g, double zn, double zf, double natural, double strength, bool allowAboveComfort)
 {
 	strength = std::clamp(strength, 0.0, allowAboveComfort ? 2.0 : 1.0);
 	Result r{};
 	r.separationM = comfortSeparation(b, g, zn, zf, natural) * strength;
 	r.ipdFactor = natural > 0.0 ? r.separationM / natural : 0.0;
-	const double W = b.displayWidthM;
-	r.frontPct = (zf > 0.0 && zn > 0.0 && zn < g) ? -100.0 * parallax(r.separationM, W, g, zn) : 0.0;
-	r.behindPct = (zf > g) ? 100.0 * parallax(r.separationM, W, g, zf) : 0.0;
+	report(r, b.displayWidthM, g, zn, zf);
 	return r;
+}
+
+Result natural(double W, double g, double zn, double zf, double natural, double strength)
+{
+	Result r{};
+	r.ipdFactor = std::clamp(strength, 0.0, 1.0);
+	r.separationM = natural * r.ipdFactor;
+	report(r, W, g, zn, zf);
+	return r;
+}
+
+Budget zone(double W, double e, double viewerM, double frontD, double behindD)
+{
+	return {W, e * viewerM * frontD / W, e * viewerM * behindD / W};
 }
 
 double portalVerticalFov(double windowHeightM, double viewerDistanceM)

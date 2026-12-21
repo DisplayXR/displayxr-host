@@ -16,6 +16,7 @@ Windows x64. Needs the [DisplayXR runtime](https://github.com/DisplayXR/displayx
 | `displayxr_host.dll` | The session and the C API, [`displayxr_host.h`](include/displayxr_host.h) |
 | `displayxr_host_gl.dll` | Draws the woven image in an OpenGL app, [`displayxr_host_gl.h`](include/displayxr_host_gl.h) |
 | `displayxr_host.py` | Python binding (standard library only) |
+| `displayxr_vtk.py` | For VTK apps: where the glass goes in what is on screen (needs VTK and NumPy) |
 | `openxr_loader.dll` | The Khronos OpenXR loader; keep it next to `displayxr_host.dll` |
 
 ## How an adapter uses it
@@ -32,6 +33,10 @@ Windows x64. Needs the [DisplayXR runtime](https://github.com/DisplayXR/displayx
      texture from `dxrh_texture_info` in Direct3D 11. Draw it 1:1, never scaled,
      with sRGB conversion off.
 4. `dxrh_stop`.
+
+When the user turns the subject (a volume, a model), call
+`dxrh_set_rig(DXRH_RIG_DISPLAY)`: the viewport is then a window into the scene
+with natural depth. In a VTK app, `displayxr_vtk.py` finds the glass distance for it.
 
 The app keeps its own navigation. The input calls only cover window mode, where
 the library opens a 3D window of its own.
