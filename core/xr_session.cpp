@@ -484,12 +484,25 @@ bool Session3D::beginFrame(const CameraInput &cam, int canvasW, int canvasH, Eye
 	const float vfov = cam.verticalFov > 0.0f ? cam.verticalFov : 2.0f * std::atan(canvasHm * 0.5f / viewerZ_);
 	rig.verticalFov = vfov;
 	rig.metersToVirtual = 2.0f * coi * std::tan(vfov * 0.5f) / canvasHm;
+
+	// The same view as a display rig: the window is a portal at the glass, as
+	// tall there as the frustum above. ipdFactor and parallaxFactor move
+	// together, so stereo and look-around show the same depth.
+	const XrQuaternionf &q = cam.pose.orientation;
+	XrDisplayRigDXR portal{(XrStructureType)XR_TYPE_DISPLAY_RIG_DXR};
+	portal.pose.orientation = q;
+	portal.pose.position = {cam.pose.position.x - coi * 2.0f * (q.x * q.z + q.w * q.y),
+	                        cam.pose.position.y - coi * 2.0f * (q.y * q.z - q.w * q.x),
+	                        cam.pose.position.z - coi * (1.0f - 2.0f * (q.x * q.x + q.y * q.y))};
+	portal.virtualDisplayHeight = 2.0f * coi * std::tan(vfov * 0.5f);
+	portal.ipdFactor = portal.parallaxFactor = std::clamp(cam.ipdFactor, 0.0f, 1.0f);
+	portal.perspectiveFactor = 1.0f;
 	if (textureMode()) {
-		rig.next = &ttFrame_; // frame the views to this frame's target
+		rig.next = portal.next = &ttFrame_; // frame the views to this frame's target
 	}
 
 	XrViewLocateInfo li{XR_TYPE_VIEW_LOCATE_INFO};
-	li.next = &rig;
+	li.next = cam.displayRig ? (const void *)&portal : (const void *)&rig;
 	li.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
 	li.displayTime = frame_.predictedDisplayTime;
 	li.space = space_;

@@ -53,6 +53,20 @@ int main()
 	Result cm = solve(b, g * 100, zn * 100, zf * 100, nat, 1.0, false);
 	check(near(cm.separationM, r.separationM, 1e-12), "unit independent");
 
+	// Display rig: strength is the natural separation, whatever the content.
+	Result full = natural(0.344, g, zn, zf, nat, 1.0);
+	check(near(full.separationM, nat) && near(full.ipdFactor, 1.0), "display rig at 100 % = natural separation");
+	check(near(natural(0.344, g, zn, zf, nat, 0.5).frontPct, 0.5 * full.frontPct, 1e-12), "50 % halves the parallax");
+	check(near(natural(0.344, g, zn, zf, nat, 1.8).ipdFactor, 1.0), "display rig stops at 100 %");
+	check(full.frontPct > r.frontPct * 5, "and is far deeper than the budget");
+
+	// Comfort zone: 0.55 D in front at 0.6 m is 20.8 mm of parallax, and a
+	// point exactly 0.55 D from the glass reaches exactly the limit.
+	const Budget z = zone(0.344, nat, 0.6, 0.55, 0.65);
+	check(near(z.front * 0.344, 0.02079, 1e-9), "front zone is 20.8 mm");
+	const double zEdge = 1.0 / (1.0 / 0.6 + 0.55);
+	check(near(natural(0.344, 0.6, zEdge, 0.7, nat, 1.0).frontPct, 100.0 * z.front, 1e-9), "zone edge = the limit");
+
 	// 1:1 portal: a 0.2 m tall window at 0.6 m.
 	check(near(portalVerticalFov(0.2, 0.6), 2.0 * std::atan(0.1 / 0.6)), "portal vertical FOV");
 

@@ -68,7 +68,7 @@ typedef struct dxrh_eye
 
 typedef struct dxrh_depth_info
 {
-	float strength;       // 1 = the whole comfort budget for what's in view
+	float strength;       // 1 = the whole budget, or natural depth (dxrh_set_rig)
 	float glass;          // scene units
 	float front_pct;      // parallax in front of the glass, % of panel width
 	float behind_pct;     // behind
@@ -110,6 +110,29 @@ DXRH_API void dxrh_set_content_depth(float near_z, float far_z);
 // own explicit opt-in). The shared slider (DXR_HostedDepthRel) is clamped to 1.
 DXRH_API void dxrh_set_depth(float strength, int allow_above_comfort);
 DXRH_API void dxrh_get_depth(dxrh_depth_info *out);
+
+// How `strength` becomes depth. Can change while 3D runs.
+typedef enum dxrh_rig
+{
+	// The default: the eye separation is fitted so the visible content stays
+	// inside a small fixed budget (0.14 % of the panel width in front, 0.42 %
+	// behind). strength 1 = budget filled.
+	DXRH_RIG_BUDGET = 0,
+	// Display rig, for views where the user turns the subject: the viewport is
+	// a window into the scene at the glass distance, and strength 1 is natural
+	// depth (real proportions). Strength scales the stereo depth and the
+	// look-around together and stops at 1. Nothing is fitted to the content:
+	// put the glass about a third of the way into the subject's range of
+	// distances from the camera, and compare dxrh_get_depth with
+	// dxrh_depth_limits.
+	DXRH_RIG_DISPLAY = 1,
+} dxrh_rig;
+// Returns 0, or -1 for an unknown rig.
+DXRH_API int dxrh_set_rig(int rig);
+// The comfort limits for front_pct and behind_pct with the rig in use: the
+// budget, or for the display rig the comfort zone (0.55 diopters in front of
+// the glass, 0.65 behind). Returns 0 before the session has run a frame.
+DXRH_API int dxrh_depth_limits(float *front_pct, float *behind_pct);
 
 // Latest eyes from xrLocateViews. `serial` identifies them; pass it back with
 // the images rendered from them. Returns 0 until the session has located views.

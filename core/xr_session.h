@@ -32,6 +32,7 @@ struct CameraInput
 	float glassDistance; // scene units in front of the camera that land on the glass
 	float ipdFactor;     // on the natural eye separation (from the depth budget)
 	float verticalFov;   // radians; 0 = canvas-true from the nominal viewer
+	bool displayRig;     // submit as XrDisplayRigDXR: ipdFactor in [0, 1], also the parallax factor
 };
 
 struct EyeView

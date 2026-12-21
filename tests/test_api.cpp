@@ -73,6 +73,10 @@ int main()
 	check(dxrh_get_eyes(eyes, &serial) == 0, "no eyes without a session");
 	check(dxrh_texture_info(nullptr, nullptr, nullptr, nullptr) == 0, "no texture without a session");
 	check(dxrh_gl_present() == 0, "GL presenter idle without a session");
+	float front = 0, behind = 0;
+	check(dxrh_depth_limits(&front, &behind) == 0, "no depth limits without a session");
+	check(dxrh_set_rig(DXRH_RIG_DISPLAY) == 0 && dxrh_set_rig(DXRH_RIG_BUDGET) == 0, "rigs can be chosen");
+	check(dxrh_set_rig(7) != 0, "unknown rig refused");
 	dxrh_stop();
 	dxrh_stop();
 	check(dxrh_is_running() == 0, "stop is safe twice");

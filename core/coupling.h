@@ -32,6 +32,12 @@ inline constexpr double kFallbackDisplayWidthM = 0.344;
 inline constexpr double kComfortFront = 0.0014;
 inline constexpr double kComfortBehind = 0.0042;
 
+// Comfort zone of the display rig, in diopters from the glass (the web SDK's
+// comfortZone(); about 21 mm of screen parallax in front at 0.6 m). Reported,
+// never enforced.
+inline constexpr double kZoneFrontD = 0.55;
+inline constexpr double kZoneBehindD = 0.65;
+
 // Natural eye separation the runtime's ipdFactor scales (m).
 inline constexpr double kNaturalIpdM = 0.063;
 
