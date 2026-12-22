@@ -65,7 +65,7 @@ struct State
 	void *handle = nullptr; // shared handle the objects above were made for
 	void *failedHandle = nullptr; // shared handle that could not be opened: not retried
 	int drawn = 0, mismatched = 0;
-	int64_t sample = 0, reported = 0; // weave time of the frame last copied / last reported
+	int64_t sample = 0, reported = 0; // when the frame last copied was taken / last reported
 	char info[512] = "";
 	bool infoIsSkip = false; // info says why a frame was not drawn: the next drawn frame replaces it
 } s;
@@ -225,7 +225,16 @@ DXRH_GL_API int dxrh_gl_present(void)
 		note("wglDXLockObjectsNV failed");
 		return -4;
 	}
-	s.sample = dxrh_woven_time(); // which weave these pixels are, for dxrh_gl_report_present
+	// When these pixels were taken, for dxrh_gl_report_present: the runtime joins it to
+	// the newest weave finished by then. Not dxrh_woven_time(): the session thread weaves
+	// again between its xrWaitFrame and this copy, so that value is up to two weaves old
+	// and the delay would read 17 to 33 ms too long (measured). DXRH_GL_SAMPLE=woven
+	// gives the old value, to compare.
+	static const bool wovenSample = [] {
+		char v[16] = {};
+		return GetEnvironmentVariableA("DXRH_GL_SAMPLE", v, sizeof(v)) > 0 && strcmp(v, "woven") == 0;
+	}();
+	s.sample = wovenSample ? dxrh_woven_time() : (dxrh_woven_time() > 0 ? dxrh_now_ns() : 0);
 	const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST), srgb = glIsEnabled(kFramebufferSrgb);
 	glDisable(GL_SCISSOR_TEST);
 	glDisable(kFramebufferSrgb);

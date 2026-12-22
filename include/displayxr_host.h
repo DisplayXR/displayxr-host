@@ -108,8 +108,9 @@ enum {
 	DXRH_PRESENT_DRAW = 3,  // only the draw that shows it was issued
 };
 DXRH_API int64_t dxrh_now_ns(void);
-// When the newest complete weave finished; 0 = none yet or an older runtime. Read it
-// when you take the woven pixels, and pass it back as sample_ns.
+// When the newest complete weave finished, as the session thread last heard it; 0 =
+// none yet or an older runtime. It can be two weaves behind the texture, so for
+// sample_ns prefer dxrh_now_ns() at the moment you take the woven pixels.
 DXRH_API int64_t dxrh_woven_time(void);
 // One shown frame, each at most once; gaps are fine. present_ns 0 = now. Keep one
 // kind for the session. Any thread. Returns 1 if taken.
