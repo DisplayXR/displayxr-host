@@ -13,7 +13,7 @@ The functions are documented in displayxr_host.h and displayxr_host_gl.h.
 
 import ctypes
 import os
-from ctypes import POINTER, c_char_p, c_float, c_int, c_uint32, c_uint64, c_void_p, c_wchar_p
+from ctypes import POINTER, c_char_p, c_float, c_int, c_int64, c_uint32, c_uint64, c_void_p, c_wchar_p
 
 HOST_DLL = "displayxr_host.dll"
 GL_DLL = "displayxr_host_gl.dll"
@@ -21,6 +21,8 @@ GL_DLL = "displayxr_host_gl.dll"
 
 RIG_BUDGET = 0   # dxrh_rig
 RIG_DISPLAY = 1
+# dxrh_report_present kinds: what the reported present time is.
+PRESENT_VSYNC, PRESENT_SWAP, PRESENT_DRAW = 1, 2, 3
 
 
 class Pose(ctypes.Structure):
@@ -75,6 +77,9 @@ HOST_API = {
     "dxrh_get_depth": (None, [POINTER(DepthInfo)]),
     "dxrh_get_eyes": (c_int, [POINTER(Eye * 2), POINTER(c_uint32)]),
     "dxrh_render_size": (c_int, [POINTER(c_int)] * 2),
+    "dxrh_now_ns": (c_int64, []),
+    "dxrh_woven_time": (c_int64, []),
+    "dxrh_report_present": (c_int, [c_int64, c_int64, c_int]),
     "dxrh_window_size": (c_int, [POINTER(c_int)] * 2),
     "dxrh_submit_rgba8": (c_int, [c_void_p, c_void_p, c_int, c_int, c_int, c_uint32]),
     "dxrh_submit_files": (c_int, [c_wchar_p, c_wchar_p, c_uint32]),
@@ -85,6 +90,7 @@ GL_API = {
     "dxrh_gl_present": (c_int, []),
     "dxrh_gl_release": (None, []),
     "dxrh_gl_drawn": (c_int, []),
+    "dxrh_gl_report_present": (c_int, [c_int64, c_int]),
     "dxrh_gl_info": (c_int, [c_char_p, c_int]),
 }
 

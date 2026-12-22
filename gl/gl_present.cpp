@@ -65,6 +65,7 @@ struct State
 	void *handle = nullptr; // shared handle the objects above were made for
 	void *failedHandle = nullptr; // shared handle that could not be opened: not retried
 	int drawn = 0, mismatched = 0;
+	int64_t sample = 0, reported = 0; // weave time of the frame last copied / last reported
 	char info[512] = "";
 	bool infoIsSkip = false; // info says why a frame was not drawn: the next drawn frame replaces it
 } s;
@@ -224,6 +225,7 @@ DXRH_GL_API int dxrh_gl_present(void)
 		note("wglDXLockObjectsNV failed");
 		return -4;
 	}
+	s.sample = dxrh_woven_time(); // which weave these pixels are, for dxrh_gl_report_present
 	const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST), srgb = glIsEnabled(kFramebufferSrgb);
 	glDisable(GL_SCISSOR_TEST);
 	glDisable(kFramebufferSrgb);
@@ -271,6 +273,15 @@ DXRH_GL_API void dxrh_gl_release(void)
 
 // Frames drawn so far.
 DXRH_GL_API int dxrh_gl_drawn(void) { return s.drawn; }
+
+DXRH_GL_API int dxrh_gl_report_present(int64_t present_ns, int kind)
+{
+	if (s.sample <= 0 || s.sample == s.reported) {
+		return 0; // nothing copied yet, or this weave was reported already
+	}
+	s.reported = s.sample;
+	return dxrh_report_present(s.sample, present_ns, kind);
+}
 
 // Last diagnostic line: why a frame was not drawn, or the state of the first
 // frames and of the first frame drawn after a skip.

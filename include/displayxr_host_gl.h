@@ -12,6 +12,8 @@
 #define DXRH_GL_API __declspec(dllimport)
 #endif
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -26,6 +28,11 @@ DXRH_GL_API int dxrh_gl_present(void);
 DXRH_GL_API void dxrh_gl_release(void);
 // Frames drawn so far.
 DXRH_GL_API int dxrh_gl_drawn(void);
+// Tells the runtime when the frame last drawn by dxrh_gl_present reached the screen
+// (see dxrh_report_present). Call it once the frame is shown: after the swap, or, if
+// the app cannot see the swap, after the render that drew it. present_ns 0 = now.
+// Each woven frame is reported once. Returns 1 if a report was made.
+DXRH_GL_API int dxrh_gl_report_present(int64_t present_ns, int kind);
 // Why a frame wasn't drawn, or the first frames' state. Returns the length.
 DXRH_GL_API int dxrh_gl_info(char *buf, int size);
 

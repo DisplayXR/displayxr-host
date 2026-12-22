@@ -64,6 +64,12 @@ public:
 	int sharedHeight() const { return (int)sharedH_; }
 	// XrWin32TextureTargetStateDXR flags of the most recently woven frame.
 	uint64_t textureState() const { return ttState_.flags; }
+	// When the newest complete weave into the shared texture finished (QPC ns, the
+	// runtime's clock for the present report; 0 = none yet or an older runtime).
+	int64_t lastWovenTimeNs() const { return ttWeave_.lastWovenTimeNs; }
+	// Tells the runtime when woven frames reached the screen (binding v10). No-op on a
+	// runtime without it.
+	void reportPresent(const XrWin32TextureTargetPresentEntryDXR *entries, uint32_t count);
 	void stop();
 
 	bool isStarted() const { return session_ != XR_NULL_HANDLE; }
@@ -119,6 +125,7 @@ private:
 	bool exiting_ = false;
 	bool frameBegun_ = false;
 	uint64_t frames_ = 0;
+	uint64_t reported_ = 0; // shown frames reported to the runtime
 	XrFrameState frame_{XR_TYPE_FRAME_STATE};
 	EyeView lastEyes_[2]{}; // last views xrLocateViews returned
 
@@ -133,6 +140,9 @@ private:
 	XrSystemWin32TextureTargetPropertiesDXR ttProps_{(XrStructureType)XR_TYPE_SYSTEM_WIN32_TEXTURE_TARGET_PROPERTIES_DXR};
 	XrWin32TextureTargetFrameDXR ttFrame_{(XrStructureType)XR_TYPE_WIN32_TEXTURE_TARGET_FRAME_DXR};
 	XrWin32TextureTargetStateDXR ttState_{(XrStructureType)XR_TYPE_WIN32_TEXTURE_TARGET_STATE_DXR};
+	// Present report (v10); the runtime leaves the time 0 if it does not know the struct.
+	XrWin32TextureTargetWeaveTimeDXR ttWeave_{(XrStructureType)XR_TYPE_WIN32_TEXTURE_TARGET_WEAVE_TIME_DXR};
+	PFN_xrReportTextureTargetPresentDXR xrReportTextureTargetPresentDXR_ = nullptr;
 	ID3D11Texture2D *sharedTex_ = nullptr;
 	HANDLE sharedHandle_ = nullptr;
 	UINT sharedW_ = 0, sharedH_ = 0;

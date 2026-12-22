@@ -123,6 +123,8 @@ bool Session3D::init(const std::wstring &loaderPath)
 #define DXR_RESOLVE(name) gipa_(instance_, #name, (PFN_xrVoidFunction *)&name##_);
 	DXR_XR_FUNCS(DXR_RESOLVE)
 #undef DXR_RESOLVE
+	// Optional (binding v10): stays null on an older runtime.
+	gipa_(instance_, "xrReportTextureTargetPresentDXR", (PFN_xrVoidFunction *)&xrReportTextureTargetPresentDXR_);
 	if (xrCreateSession_ == nullptr || xrLocateViews_ == nullptr || xrGetD3D11GraphicsRequirementsKHR_ == nullptr) {
 		error_ = "OpenXR entry points missing";
 		stop();
@@ -448,7 +450,9 @@ bool Session3D::beginFrame(const CameraInput &cam, int canvasW, int canvasH, Eye
 	XrFrameWaitInfo wi{XR_TYPE_FRAME_WAIT_INFO};
 	frame_ = {XR_TYPE_FRAME_STATE};
 	if (textureMode()) {
-		ttState_.next = nullptr;
+		ttWeave_.next = nullptr;
+		ttWeave_.lastWovenTimeNs = 0;
+		ttState_.next = &ttWeave_;
 		frame_.next = &ttState_; // what the runtime did with the last woven frame
 	}
 	if (XR_FAILED(xrWaitFrame_(session_, &wi, &frame_))) {
@@ -529,6 +533,20 @@ bool Session3D::beginFrame(const CameraInput &cam, int canvasW, int canvasH, Eye
 	return true;
 }
 
+void Session3D::reportPresent(const XrWin32TextureTargetPresentEntryDXR *entries, uint32_t count)
+{
+	if (xrReportTextureTargetPresentDXR_ == nullptr || session_ == XR_NULL_HANDLE || count == 0) {
+		return;
+	}
+	XrWin32TextureTargetPresentReportDXR report{(XrStructureType)XR_TYPE_WIN32_TEXTURE_TARGET_PRESENT_REPORT_DXR};
+	report.entryCount = std::min<uint32_t>(count, XR_WIN32_TEXTURE_TARGET_PRESENT_REPORT_MAX_ENTRIES_DXR);
+	for (uint32_t i = 0; i < report.entryCount; i++) {
+		report.entries[i] = entries[i];
+	}
+	xrReportTextureTargetPresentDXR_(session_, &report);
+	reported_ += report.entryCount;
+}
+
 void Session3D::endFrame(ID3D11Texture2D *left, ID3D11Texture2D *right, int w, int h, const EyeView views[2])
 {
 	if (!frameBegun_) {
@@ -585,6 +603,9 @@ void Session3D::endFrame(ID3D11Texture2D *left, ID3D11Texture2D *right, int w, i
 	if (frames_ % 300 == 1) {
 		logLine("frame %llu: %s, eye %dx%d (window wants %dx%d)", (unsigned long long)frames_,
 		        ei.layerCount ? "3D layer" : "no layer", w, h, renderW_, renderH_);
+		if (textureMode() && reported_ > 0) {
+			logLine("  present report: %llu shown frames reported to the runtime", (unsigned long long)reported_);
+		}
 		if (textureMode()) {
 			// WINDOWLESS_PHASE 1, ANCHOR_FALLBACK 2, SEGMENTED 4, FLAT_SEGMENT 8, CLAMPED 16.
 			logLine("  texture target: rect %d,%d %dx%d, state flags 0x%llx, woven at (%d,%d)",

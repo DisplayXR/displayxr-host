@@ -96,6 +96,24 @@ DXRH_API int dxrh_get_target(void **reference_window, int *x, int *y, int *width
 // (1 windowless phase, 2 anchor fallback, 4 segmented, 8 flat segment,
 // 16 clamped). Returns 0 when not running in texture mode.
 DXRH_API int dxrh_texture_info(void **shared_handle, int *width, int *height, uint64_t *state_flags);
+
+// Present report (runtime with XR_DXR_win32_window_binding v10; harmless without).
+// The app shows the woven texture itself, so only it knows when a woven frame reached
+// the screen. Telling the runtime lets the display predict the viewer's eyes over the
+// real delay instead of a rough default. All times: QueryPerformanceCounter in
+// nanoseconds, as dxrh_now_ns() gives it. Report raw times, never a delay.
+enum {
+	DXRH_PRESENT_VSYNC = 1, // the vertical blank the frame was latched at
+	DXRH_PRESENT_SWAP = 2,  // the swap returned
+	DXRH_PRESENT_DRAW = 3,  // only the draw that shows it was issued
+};
+DXRH_API int64_t dxrh_now_ns(void);
+// When the newest complete weave finished; 0 = none yet or an older runtime. Read it
+// when you take the woven pixels, and pass it back as sample_ns.
+DXRH_API int64_t dxrh_woven_time(void);
+// One shown frame, each at most once; gaps are fine. present_ns 0 = now. Keep one
+// kind for the session. Any thread. Returns 1 if taken.
+DXRH_API int dxrh_report_present(int64_t sample_ns, int64_t present_ns, int kind);
 // Window mode only: full panel and back (the 3D window's F11).
 DXRH_API void dxrh_toggle_fullscreen(void);
 DXRH_API int dxrh_is_running(void);

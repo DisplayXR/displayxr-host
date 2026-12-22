@@ -34,6 +34,10 @@ if len(sys.argv) > 1:
                         open(os.path.join(ROOT, "include", "displayxr_host.h"), encoding="utf-8").read()).group(1)
     assert host.dxrh_version().decode() == version
     assert host.dxrh_is_running() == 0 and gl.dxrh_gl_drawn() == 0
+    # Present report: a clock that runs, and nothing taken while 3D is off.
+    t = host.dxrh_now_ns()
+    assert t > 0 and host.dxrh_now_ns() >= t and host.dxrh_woven_time() == 0
+    assert host.dxrh_report_present(t, 0, dxrh.PRESENT_SWAP) == 0 and gl.dxrh_gl_report_present(0, dxrh.PRESENT_DRAW) == 0
     assert dxrh.status(host) == "3D off"
     try:
         dxrh.set_app(host, "", "x")

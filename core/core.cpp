@@ -66,6 +66,11 @@ struct Shared
 	HANDLE sharedHandle = nullptr;
 	int sharedW = 0, sharedH = 0;
 	uint64_t textureState = 0;
+	// Present report: when the newest complete weave finished (QPC ns), and shown
+	// frames waiting for the session thread to pass them on.
+	int64_t wovenTimeNs = 0;
+	XrWin32TextureTargetPresentEntryDXR shown[XR_WIN32_TEXTURE_TARGET_PRESENT_REPORT_MAX_ENTRIES_DXR]{};
+	uint32_t shownCount = 0;
 
 	// Newest submitted pair. Pixels are copied in and uploaded outside the
 	// mutex: buffers only change hands (std::swap) under it, both eyes together.
@@ -410,14 +415,21 @@ void threadMain(std::promise<std::string> *started)
 		}
 
 		RECT rc{};
+		XrWin32TextureTargetPresentEntryDXR shown[XR_WIN32_TEXTURE_TARGET_PRESENT_REPORT_MAX_ENTRIES_DXR];
+		uint32_t nShown = 0;
 		if (textureMode) {
 			std::lock_guard<std::mutex> lock(g.mutex);
 			rc = g.target;
 			s.setTarget(g.targetRef, {{rc.left, rc.top}, {rc.right - rc.left, rc.bottom - rc.top}});
 			g.textureState = s.textureState();
+			g.wovenTimeNs = s.lastWovenTimeNs();
+			nShown = g.shownCount;
+			std::copy(g.shown, g.shown + nShown, shown);
+			g.shownCount = 0;
 		} else {
 			GetClientRect(hwnd, &rc);
 		}
+		s.reportPresent(shown, nShown);
 		const int cw = std::max(1L, rc.right - rc.left), ch = std::max(1L, rc.bottom - rc.top);
 
 		// Camera input: the host app's camera plus the depth budget for what's in view.
@@ -518,6 +530,8 @@ void threadMain(std::promise<std::string> *started)
 		g.sharedHandle = nullptr;
 		g.sharedW = g.sharedH = 0;
 		g.textureState = 0;
+		g.wovenTimeNs = 0;
+		g.shownCount = 0;
 	}
 	if (!textureMode) {
 		DestroyWindow(hwnd); // never the host's window
@@ -679,6 +693,43 @@ DXRH_API int dxrh_get_target(void **reference_window, int *x, int *y, int *width
 	*reference_window = g.targetRef;
 	*x = g.target.left, *y = g.target.top;
 	*width = g.target.right - g.target.left, *height = g.target.bottom - g.target.top;
+	return 1;
+}
+
+DXRH_API int64_t dxrh_now_ns(void)
+{
+	// The runtime's clock for the present report: QueryPerformanceCounter in ns, the
+	// ratio taken in integers.
+	static const int64_t freq = [] {
+		LARGE_INTEGER f{};
+		QueryPerformanceFrequency(&f);
+		return (int64_t)f.QuadPart;
+	}();
+	LARGE_INTEGER t{};
+	QueryPerformanceCounter(&t);
+	return freq > 0 && 1000000000LL % freq == 0 ? t.QuadPart * (1000000000LL / freq)
+	                                             : (int64_t)((double)t.QuadPart * 1e9 / (double)freq);
+}
+
+DXRH_API int64_t dxrh_woven_time(void)
+{
+	std::lock_guard<std::mutex> lock(g.mutex);
+	return g_running && g.textureMode ? g.wovenTimeNs : 0;
+}
+
+DXRH_API int dxrh_report_present(int64_t sample_ns, int64_t present_ns, int kind)
+{
+	if (sample_ns <= 0 || kind < DXRH_PRESENT_VSYNC || kind > DXRH_PRESENT_DRAW) {
+		return 0;
+	}
+	if (present_ns <= 0) {
+		present_ns = dxrh_now_ns();
+	}
+	std::lock_guard<std::mutex> lock(g.mutex);
+	if (!g_running || !g.textureMode || g.shownCount >= XR_WIN32_TEXTURE_TARGET_PRESENT_REPORT_MAX_ENTRIES_DXR) {
+		return 0; // not running, or the session thread is behind: this frame is skipped
+	}
+	g.shown[g.shownCount++] = {sample_ns, present_ns, (XrWin32TextureTargetPresentKindDXR)kind};
 	return 1;
 }
 
