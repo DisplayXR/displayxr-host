@@ -61,6 +61,8 @@ struct Shared
 
 	// Texture mode: the host's window and the rect it draws the woven texture at.
 	bool textureMode = false;
+	// Over mode: a window of ours lies over that rect and the runtime presents in it.
+	bool overMode = false;
 	HWND targetRef = nullptr;
 	RECT target{};
 	HANDLE sharedHandle = nullptr;
@@ -83,6 +85,7 @@ std::thread &g_thread = *new std::thread;
 std::atomic<bool> g_quit{false};
 std::atomic<bool> g_running{false};
 std::atomic<HWND> g_hwnd{nullptr};
+std::atomic<HWND> g_overRef{nullptr}; // over mode: the host's window, which gets our mouse
 
 std::wstring moduleDir()
 {
@@ -146,6 +149,37 @@ void pushInput(HWND hwnd, int type, int button, int x, int y, int wheel = 0, int
 LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
 	const int mx = (short)LOWORD(lp), my = (short)HIWORD(lp);
+	if (const HWND ref = g_overRef.load()) {
+		// Over mode: the host app keeps its own mouse. Our window never takes focus
+		// and hands every mouse message to the host's window, in its coordinates.
+		switch (msg) {
+		case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+		case WM_LBUTTONDOWN:
+		case WM_MBUTTONDOWN:
+		case WM_RBUTTONDOWN:
+		case WM_LBUTTONUP:
+		case WM_MBUTTONUP:
+		case WM_RBUTTONUP:
+		case WM_LBUTTONDBLCLK:
+		case WM_MBUTTONDBLCLK:
+		case WM_RBUTTONDBLCLK:
+		case WM_MOUSEMOVE: {
+			if (msg == WM_LBUTTONDOWN || msg == WM_MBUTTONDOWN || msg == WM_RBUTTONDOWN) {
+				SetCapture(hwnd); // a drag that leaves the view still reaches the host
+			} else if (msg != WM_MOUSEMOVE && !(wp & (MK_LBUTTON | MK_MBUTTON | MK_RBUTTON))) {
+				ReleaseCapture();
+			}
+			POINT p{mx, my};
+			MapWindowPoints(hwnd, ref, &p, 1);
+			PostMessageW(ref, msg, wp, MAKELPARAM(p.x, p.y));
+			return 0;
+		}
+		case WM_MOUSEWHEEL:
+		case WM_MOUSEHWHEEL: PostMessageW(ref, msg, wp, lp); return 0; // screen coordinates
+		case WM_CLOSE: return 0; // the host stops the 3D, not Alt+F4 on our window
+		default: return DefWindowProcW(hwnd, msg, wp, lp);
+		}
+	}
 	switch (msg) {
 	case WM_LBUTTONDOWN:
 	case WM_MBUTTONDOWN:
@@ -231,6 +265,61 @@ HWND createWindow(const Session3D &s)
 		ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 	}
 	return hwnd;
+}
+
+// Over mode: where our window must be: the host's rect, in screen pixels. False
+// when it must be hidden (host minimised or not shown).
+bool overRect(HWND ref, RECT target, RECT *screen)
+{
+	if (!IsWindow(ref) || !IsWindowVisible(ref) || IsIconic(ref)) {
+		return false;
+	}
+	POINT p{target.left, target.top};
+	ClientToScreen(ref, &p);
+	*screen = {p.x, p.y, p.x + (target.right - target.left), p.y + (target.bottom - target.top)};
+	return true;
+}
+
+// A borderless window owned by the host's window: it stays above it, moves below
+// other apps with it, never takes focus and has no taskbar entry.
+HWND createOverWindow(HWND ref, RECT target)
+{
+	WNDCLASSEXW wc{sizeof(WNDCLASSEXW)};
+	wc.style = CS_DBLCLKS;
+	wc.lpfnWndProc = wndProc;
+	wc.hInstance = GetModuleHandleW(nullptr);
+	wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); // IDC_ARROW
+	wc.lpszClassName = app().windowClass.c_str();
+	RegisterClassExW(&wc); // fails harmlessly when already registered
+	RECT r{};
+	const bool shown = overRect(ref, target, &r);
+	HWND hwnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, app().windowClass.c_str(), app().windowTitle.c_str(),
+	                            WS_POPUP, r.left, r.top, std::max(1L, r.right - r.left), std::max(1L, r.bottom - r.top),
+	                            ref, nullptr, wc.hInstance, nullptr);
+	if (hwnd != nullptr && shown) {
+		ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+	}
+	return hwnd;
+}
+
+// Keeps our window exactly on the host's rect; hides it while the host is hidden.
+void followOver(HWND hwnd, HWND ref, RECT target)
+{
+	RECT want{}, now{};
+	if (!overRect(ref, target, &want)) {
+		if (IsWindowVisible(hwnd)) {
+			ShowWindow(hwnd, SW_HIDE);
+		}
+		return;
+	}
+	GetWindowRect(hwnd, &now);
+	if (!EqualRect(&want, &now)) {
+		SetWindowPos(hwnd, nullptr, want.left, want.top, want.right - want.left, want.bottom - want.top,
+		             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
+	}
+	if (!IsWindowVisible(hwnd)) {
+		ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+	}
 }
 
 // App framing without breaking true geometry (DisplayXR issue #2422). Passing
@@ -352,12 +441,13 @@ void threadMain(std::promise<std::string> *started)
 		started->set_value(s.lastError());
 		return;
 	}
-	bool textureMode;
+	bool textureMode, overMode;
 	HWND ref;
 	RECT tr;
 	{
 		std::lock_guard<std::mutex> lock(g.mutex);
 		textureMode = g.textureMode;
+		overMode = g.overMode;
 		ref = g.targetRef;
 		tr = g.target;
 	}
@@ -366,7 +456,7 @@ void threadMain(std::promise<std::string> *started)
 		return;
 	}
 	// Texture mode: no window of ours; the host's window is the fallback anchor.
-	HWND hwnd = textureMode ? ref : createWindow(s);
+	HWND hwnd = textureMode ? ref : overMode ? createOverWindow(ref, tr) : createWindow(s);
 	if (hwnd == nullptr) {
 		started->set_value("could not create the 3D window");
 		return;
@@ -385,6 +475,7 @@ void threadMain(std::promise<std::string> *started)
 		g.sharedW = s.sharedWidth();
 		g.sharedH = s.sharedHeight();
 	}
+	g_overRef = overMode ? ref : nullptr;
 	g_hwnd = hwnd;
 	g_running = true;
 	started->set_value("");
@@ -416,6 +507,15 @@ void threadMain(std::promise<std::string> *started)
 			s.setTarget(g.targetRef, {{rc.left, rc.top}, {rc.right - rc.left, rc.bottom - rc.top}});
 			g.textureState = s.textureState();
 		} else {
+			if (overMode) {
+				HWND r;
+				RECT t;
+				{
+					std::lock_guard<std::mutex> lock(g.mutex);
+					r = g.targetRef, t = g.target;
+				}
+				followOver(hwnd, r, t);
+			}
 			GetClientRect(hwnd, &rc);
 		}
 		const int cw = std::max(1L, rc.right - rc.left), ch = std::max(1L, rc.bottom - rc.top);
@@ -510,6 +610,7 @@ void threadMain(std::promise<std::string> *started)
 
 	g_running = false;
 	g_hwnd = nullptr;
+	g_overRef = nullptr;
 	eyesTex.release();
 	s.stop();
 	RemovePropW(hwnd, coupling::kHostedDepthRelNowProp);
@@ -523,7 +624,7 @@ void threadMain(std::promise<std::string> *started)
 		DestroyWindow(hwnd); // never the host's window
 	}
 	setStatus("3D off");
-	logLine(textureMode ? "texture target session ended" : "3D window closed");
+	logLine(textureMode ? "texture target session ended" : overMode ? "3D window over the view closed" : "3D window closed");
 }
 
 // Decodes an image file to tightly packed RGBA8 (top row first).
@@ -589,7 +690,7 @@ using namespace dxr_host;
 extern "C" {
 
 namespace {
-int startThread(bool textureMode, HWND ref, RECT target)
+int startThread(bool textureMode, HWND ref, RECT target, bool overMode = false)
 {
 	if (g_running) {
 		return 0;
@@ -597,6 +698,7 @@ int startThread(bool textureMode, HWND ref, RECT target)
 	{
 		std::lock_guard<std::mutex> lock(g.mutex);
 		g.textureMode = textureMode;
+		g.overMode = overMode;
 		g.targetRef = ref;
 		g.target = target;
 	}
@@ -658,6 +760,15 @@ DXRH_API int dxrh_start_in_viewport(void *reference_window, int x, int y, int wi
 		return -1;
 	}
 	return startThread(true, (HWND)reference_window, {x, y, x + width, y + height});
+}
+
+DXRH_API int dxrh_start_over_viewport(void *reference_window, int x, int y, int width, int height)
+{
+	if (reference_window == nullptr || width <= 0 || height <= 0) {
+		setStatus("no viewport to put the 3D over");
+		return -1;
+	}
+	return startThread(false, (HWND)reference_window, {x, y, x + width, y + height}, true);
 }
 
 DXRH_API void dxrh_set_target(void *reference_window, int x, int y, int width, int height)

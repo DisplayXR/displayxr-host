@@ -86,7 +86,15 @@ DXRH_API void dxrh_stop(void);
 // `reference_window` (top-level, this process) and x, y, width, height in
 // device pixels of its client area. Returns 0 on success.
 DXRH_API int dxrh_start_in_viewport(void *reference_window, int x, int y, int width, int height);
-// Where the host draws it now (call when the viewport moves or resizes).
+// Over mode: a borderless window of the library lies exactly over that rect of
+// the host's window, and the runtime presents the 3D in it at the display's rate,
+// re-weaving the last pair for the viewer's eyes when the host is slow. The host
+// draws nothing back. The window is owned by `reference_window`, never takes
+// focus, and passes the mouse on to it. Whatever the host itself draws inside
+// the rect is covered. Same rect rules as dxrh_start_in_viewport; keep it
+// current with dxrh_set_target. Returns 0 on success.
+DXRH_API int dxrh_start_over_viewport(void *reference_window, int x, int y, int width, int height);
+// Where the 3D is now (call when the viewport moves or resizes).
 DXRH_API void dxrh_set_target(void *reference_window, int x, int y, int width, int height);
 // The last target set (also before start). Returns 0 when none was set.
 DXRH_API int dxrh_get_target(void **reference_window, int *x, int *y, int *width, int *height);

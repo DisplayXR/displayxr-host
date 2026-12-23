@@ -61,6 +61,7 @@ HOST_API = {
     "dxrh_start": (c_int, []),
     "dxrh_stop": (None, []),
     "dxrh_start_in_viewport": (c_int, [c_void_p] + [c_int] * 4),
+    "dxrh_start_over_viewport": (c_int, [c_void_p] + [c_int] * 4),
     "dxrh_set_target": (None, [c_void_p] + [c_int] * 4),
     "dxrh_get_target": (c_int, [POINTER(c_void_p)] + [POINTER(c_int)] * 4),
     "dxrh_texture_info": (c_int, [POINTER(c_void_p), POINTER(c_int), POINTER(c_int), POINTER(c_uint64)]),
